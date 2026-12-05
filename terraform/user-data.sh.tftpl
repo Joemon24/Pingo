@@ -1,0 +1,39 @@
+#!/bin/bash
+# Host bootstrap only. No application credentials, tokens or environment values.
+set -euo pipefail
+
+if [ ! -f /swapfile.pingo ]; then
+  dd if=/dev/zero of=/swapfile.pingo bs=1M count=${swap_size_mib} status=none
+  chmod 600 /swapfile.pingo
+  mkswap /swapfile.pingo
+fi
+if ! swapon --show=NAME --noheadings | grep -Fxq /swapfile.pingo; then
+  swapon /swapfile.pingo
+fi
+grep -Fxq '/swapfile.pingo none swap sw 0 0' /etc/fstab || \
+  printf '%s\n' '/swapfile.pingo none swap sw 0 0' >> /etc/fstab
+printf '%s\n' 'vm.swappiness=10' > /etc/sysctl.d/90-pingo-swap.conf
+sysctl -p /etc/sysctl.d/90-pingo-swap.conf
+
+dnf -y install docker git
+install -d -m 755 /usr/local/lib/docker/cli-plugins
+compose_binary=$(mktemp)
+trap 'rm -f "$compose_binary"' EXIT
+curl --fail --location --proto '=https' --tlsv1.2 \
+  https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64 \
+  --output "$compose_binary"
+printf '%s  %s\n' \
+  cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 \
+  "$compose_binary" | sha256sum --check -
+install -m 755 "$compose_binary" /usr/local/lib/docker/cli-plugins/docker-compose
+
+# Bound container log growth on the small root disk. Preserve any existing config.
+install -d -m 755 /etc/docker
+if [ ! -f /etc/docker/daemon.json ]; then
+  printf '%s\n' '{"log-driver":"local","log-opts":{"max-size":"10m","max-file":"3"}}' \
+    > /etc/docker/daemon.json
+fi
+systemctl enable --now docker amazon-ssm-agent
+install -d -o ec2-user -g ec2-user -m 750 /opt/pingo
+# Deployment is deliberately manual over SSM, after private configuration.
+# Prometheus is not installed or started. No private image is pulled at boot.
