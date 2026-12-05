@@ -1,0 +1,41 @@
+Local kind drill output, 2026-12-05. Test-only configuration; no live provider success.
+
+BASELINE live=200 ready=200 public_metrics=404
+WEB_REPLACED old=pingo-web-7696997564-gzp8l new=pingo-web-7696997564-29r8l ready=200
+POLLER_IN_TICK observed TCP SYN_SENT to test-only proxy
+{"timestamp":"2026-12-05T12:21:15.288004+00:00","level":"INFO","event":"poller_stopped","stage":"poll","duration":0.0,"outcome":"stopped","correlation_id":"0765e4da0127425c830620e689c7804b"}
+POLLER_GRACEFUL_STOP verified, before replacement
+DATABASE_DOWN sample=1 live=200 ready=503
+DATABASE_DOWN sample=2 live=200 ready=503
+DATABASE_DOWN sample=3 live=200 ready=503
+DATABASE_DOWN sample=4 live=200 ready=503
+DATABASE_DOWN sample=5 live=200 ready=503
+DATABASE_DOWN sample=6 live=200 ready=503
+DATABASE_DOWN same web/poller pod UIDs and restart counts after 60 seconds
+DATABASE_RECOVERED ready=200
+BAD_IMAGE observed=ErrImageNeverPull
+ROLLBACK_RECOVERED original image restored, ready=200
+ALL_LOCAL_DRILLS_PASSED
+
+Before the database outage (pod, UID, restart count):
+pingo-poller-777994478-xhm98 2d8fff36-fd2f-4c8a-a929-2e52752831e3 0
+pingo-web-7696997564-29r8l bc564c26-f3a2-4c3c-a108-18cc5d119088 0
+
+After the database outage:
+pingo-poller-777994478-xhm98 2d8fff36-fd2f-4c8a-a929-2e52752831e3 0
+pingo-web-7696997564-29r8l bc564c26-f3a2-4c3c-a108-18cc5d119088 0
+
+Fresh recreation: selected actual stdout
+job.batch/pingo-migrate condition met
+job.batch/pingo-seed condition met
+deployment "pingo-web" successfully rolled out
+deployment "pingo-poller" successfully rolled out
+pingo-migrate-g8x6n            0/1     Completed   0          86s
+pingo-poller-777994478-v6brr   1/1     Running     0          86s
+pingo-postgres-0               1/1     Running     0          86s
+pingo-seed-95g5n               0/1     Completed   0          86s
+pingo-web-7696997564-fnr94     1/1     Running     0          86s
+
+Final teardown: actual stdout
+Deleting cluster "pingo-local" ...
+Deleted nodes: ["pingo-local-control-plane"]
