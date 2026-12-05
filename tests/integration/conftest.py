@@ -40,7 +40,9 @@ def service_database_url(container_id):
 
 def guard_test_database(url):
     parsed = urlsplit(url)
-    if parsed.scheme != "postgresql" or parsed.hostname != "127.0.0.1" or parsed.path not in {"/pingo_test", "/pingo_ci_test"}:
+    if (parsed.scheme != "postgresql" or parsed.hostname != "127.0.0.1"
+            or parsed.path not in {"/pingo_test", "/pingo_ci_test"}
+            or parsed.query or parsed.fragment):
         raise ValueError("Refusing any database outside the disposable test target")
 
 

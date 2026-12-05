@@ -11,6 +11,8 @@ spec.loader.exec_module(guards)
 @pytest.mark.parametrize("url", [
     "postgresql://localhost/production", "postgresql://127.0.0.1/production",
     "postgresql://db.example.invalid/pingo_test", "postgresql://127.0.0.1/case_unknown",
+    "postgresql://127.0.0.1/pingo_test?host=production.example.invalid",
+    "postgresql://127.0.0.1/pingo_test?dbname=production",
 ])
 def test_fixture_refuses_non_test_database(url):
     with pytest.raises(ValueError, match="Refusing"):
