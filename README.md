@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml/badge.svg?branch=deployment)](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml?query=branch%3Adeployment)
 
-**Phase 3 verified:** hosted CI passed on [deployment, commit `1a0ec95` (run #2)](https://github.com/Joemon24/Pingo/actions/runs/47508610946) and [main, commit `05d9614` (run #4)](https://github.com/Joemon24/Pingo/actions/runs/47508640898). The GHCR package is private and commit-SHA tags are published. These results cover Phase 3; Phase 4 hosted CI remains unverified. The image retains **193 unfixed findings, including 47 HIGH**; see [local vulnerability findings](docs/image-findings.md).
+**Hosted CI verified:** Phase 3 passed on [deployment, commit `1a0ec95` (run #2)](https://github.com/Joemon24/Pingo/actions/runs/47508610946) and [main, commit `05d9614` (run #4)](https://github.com/Joemon24/Pingo/actions/runs/47508640898). Phase 4 passed on [main, commit `6d3483f` (CI #12)](https://github.com/Joemon24/Pingo/actions/runs/47517016597), with all five jobs successful. The GHCR package is private and commit-SHA tags are published. The image retains **193 unfixed findings, including 47 HIGH**; see [local vulnerability findings](docs/image-findings.md).
 
 Local logs, private metrics, poller health and alert commands are explained in [observability](docs/observability.md).
 
@@ -140,4 +140,4 @@ The default suite exercises routing, citation rejection, structured outputs, pro
 
 The dashboard supports one reviewer. Its login limiter runs in process. Citation checks establish provenance, while factual support and coverage require separate evaluation. In a live replay of one Bluetooth email, v2 passed citation validation in 3 of 10 drafts and v3 in 5 of 10. These counts describe repeated generations for one input.
 
-Planned work includes evaluating a bounded citation correction, measuring groundedness on independently labeled natural drafts, and verifying the hosted review workflow. The repository contains a Render configuration and [deployment checklist](DEPLOY.md). Phase 3 hosted CI has passed; public application deployment and Phase 4 hosted CI remain unverified.
+Planned work includes evaluating a bounded citation correction, measuring groundedness on independently labeled natural drafts, and verifying the hosted review workflow. The repository contains a Render configuration and [deployment checklist](DEPLOY.md). Phase 3 and Phase 4 hosted CI have passed; public application deployment remains unverified.

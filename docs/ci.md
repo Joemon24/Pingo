@@ -1,6 +1,6 @@
 # CI and image publishing
 
-**Phase 3 hosted workflow: VERIFIED.** Hosted CI passed, the GHCR package is private, and commit-SHA tags are published. The linked runs have successful conclusions and match the documented branches and commits. These results do not verify Phase 4 hosted CI or establish cache hits in every job. The known image limitation remains **193 unfixed findings, including 47 HIGH**.
+**Phase 3 and Phase 4 hosted workflows: VERIFIED.** Hosted CI passed, the GHCR package is private, and commit-SHA tags are published. The linked runs have successful conclusions and match the documented branches and commits. Phase 4 [CI #12 on main, commit `6d3483f`](https://github.com/Joemon24/Pingo/actions/runs/47517016597) passed all five jobs. These results do not establish cache hits in every job. The known image limitation remains **193 unfixed findings, including 47 HIGH**.
 
 ### Hosted run evidence
 
@@ -112,7 +112,7 @@ GitHub references: [container defaults and GITHUB_TOKEN](https://docs.github.com
 | Trivy 0.77.0, rebuilt working-tree image | 0 fixable HIGH/CRITICAL; gate passed. All 193 unfixed findings retained: 47 HIGH, 62 MEDIUM, 72 LOW, 12 UNKNOWN; 0 CRITICAL |
 | Phase 3 hosted CI, GHCR private package, SHA tags | **VERIFIED**; linked runs #2 and #4 passed; individual cache hits not independently checked |
 
-The one skipped test in the Phase 3 local suite is the live Groq test. One existing event-loop deprecation warning remains. Local validation did not trigger hosted workflows or registry pushes. The linked hosted runs verify Phase 3 CI; Phase 4 hosted CI remains UNVERIFIED until pushed and run.
+The one skipped test in the Phase 3 local suite is the live Groq test. One existing event-loop deprecation warning remains. Local validation did not trigger hosted workflows or registry pushes. The linked hosted runs verify Phase 3 and Phase 4 CI; CI for subsequent Kubernetes changes remains UNVERIFIED until pushed and run.
 
 The CI-helper port was verified from the uncommitted working tree based on
 `8fa6f0e`: both full-suite modes above, scanner downloads with checksum checks,
