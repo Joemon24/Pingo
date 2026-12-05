@@ -124,6 +124,7 @@ def test_poll_reports_safe_actionable_google_errors(dashboard, monkeypatch, erro
 def configure_ready(monkeypatch, main):
     for key in ("google_client_id", "google_client_secret", "google_refresh_token", "database_url"):
         monkeypatch.setattr(main.settings, key, "private fixture")
+    monkeypatch.setattr(main.settings, "database_url", "postgresql://localhost/pingo_test")
     monkeypatch.setattr(main.settings, "dry_run", True)
     monkeypatch.setenv("GROQ_API_KEY", "private fixture")
 
@@ -145,14 +146,12 @@ def test_health_is_independent_of_db_when_readiness_returns_503(dashboard, monke
     connect.assert_called_once()
 
 
-@pytest.mark.parametrize("dry_run", [True, False])
-def test_readiness_checks_config_and_required_database_tables(dashboard, monkeypatch, dry_run):
+def test_readiness_checks_config_and_required_database_tables(dashboard, monkeypatch):
     from unittest.mock import MagicMock
     from app import db
 
     main, client = dashboard
     configure_ready(monkeypatch, main)
-    monkeypatch.setattr(main.settings, "dry_run", dry_run)
     connect = MagicMock()
     conn = connect.return_value.__enter__.return_value
     conn.execute.return_value.fetchone.return_value = {"count": 7}

@@ -1,6 +1,6 @@
 import logging
-import os
 import secrets
+from contextlib import asynccontextmanager
 from collections import deque
 from pathlib import Path
 from threading import Lock
@@ -20,7 +20,13 @@ from pydantic import BaseModel, Field
 from app import reviews
 from app.config import settings
 
-app = FastAPI(title="Pingo", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings.validate_runtime()
+    yield
+
+
+app = FastAPI(title="Pingo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static), name="static")
 basic = HTTPBasic()
@@ -189,13 +195,10 @@ def knowledge(_: Reviewer) -> list[dict]:
 def ready() -> dict:
     from app import db
 
-    required = (
-        settings.google_client_id, settings.google_client_secret, settings.google_refresh_token,
-        settings.database_url, os.getenv("GROQ_API_KEY", ""),
-        settings.dashboard_username, settings.dashboard_password,
-    )
-    if not all(value.strip() for value in required):
-        raise HTTPException(503, "Service not ready")
+    try:
+        settings.validate_runtime()
+    except ValueError:
+        raise HTTPException(503, "Service not ready") from None
     with db.connect() as conn:
         conn.execute(
             "select e.available_at,r.action,d.status,k.content from events e "
