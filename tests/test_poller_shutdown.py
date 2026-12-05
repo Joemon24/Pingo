@@ -1,4 +1,5 @@
 import os
+import importlib
 import selectors
 import signal
 import subprocess
@@ -10,7 +11,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from app import poller
+@pytest.fixture
+def poller():
+    # Import after support_settings has supplied isolated provider configuration.
+    return importlib.import_module("app.poller")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Worker signal contract targets Linux/macOS")
@@ -41,7 +45,7 @@ def test_signal_finishes_current_item_and_starts_no_next_item(sig):
             process.communicate()
 
 
-def test_stop_before_poll_does_not_open_client(monkeypatch):
+def test_stop_before_poll_does_not_open_client(monkeypatch, poller):
     stop = Event()
     stop.set()
     client = Mock()
@@ -51,7 +55,7 @@ def test_stop_before_poll_does_not_open_client(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Worker deadline uses POSIX timers")
-def test_worker_deadline_interrupts_blocked_work():
+def test_worker_deadline_interrupts_blocked_work(poller):
     started = time.monotonic()
     with pytest.raises(poller.WorkItemTimeout), poller.item_deadline(0.05):
         time.sleep(2)
