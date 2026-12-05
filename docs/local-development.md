@@ -1,17 +1,17 @@
-# Phase 1: probes and local Compose
+# Health checks and local development
 
-Branch: `devops-showcase`. Verification date: 5 December 2026.
+Last verified: 5 December 2026.
 
-## What changed and why
+## Setup
 
 - `/live` answers without accessing PostgreSQL. `/health` remains an alias for compatibility.
 - `/ready` needs no reviewer authentication, checks required configuration and database/schema/seed access, and permits either `DRY_RUN` value. Successful responses contain only `status`.
 - Dashboard APIs still require authentication. Probe availability does not grant reviewer access.
 - Compose defines PostgreSQL, one-off migrations, one-off knowledge seeding, and the web app, in that order. It forces dry-run intake and disables email delivery.
 - The migration runner uses a PostgreSQL transaction, advisory lock and filename/checksum history. Repeated runs skip recorded SQL; editing an applied migration is rejected.
-- The image now includes the existing SQL migrations. No AWS resources or additional cloud services were created.
+- The image includes the SQL migrations required by the migration job.
 
-## Verification actually executed
+## Verification
 
 Before the probe commit: `PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q` returned **114 passed, 1 skipped**.
 
@@ -44,9 +44,9 @@ After Docker Desktop is repaired, repeat the README Compose setup on a disposabl
 4. Re-running the migration job does not reapply SQL; data survives a normal Compose restart.
 5. A database outage makes readiness fail while liveness stays 200.
 
-Phase 2 will add repeatable disposable-PostgreSQL integration tests. Phase 1 runtime acceptance remains pending until the Compose checks above run.
+Disposable-PostgreSQL integration tests are still needed. Container startup remains unverified until the checks above run.
 
-## Limitations to explain in an interview
+## Known limitations
 
 - Probes do not call external providers or prove credentials are valid.
 - This Compose setup is a local demo, uses the database-owner role and does not start the poller.
@@ -54,8 +54,3 @@ Phase 2 will add repeatable disposable-PostgreSQL integration tests. Phase 1 run
 - Migration history cannot automatically adopt an existing manually migrated database.
 - A persistent volume retains the original database password; editing an environment variable alone does not rotate it.
 
-## Three interview questions
-
-1. What is the difference between liveness and readiness, and why should a database outage affect only readiness?
-2. How do Compose dependencies prevent the app from starting before its database schema and seed data exist?
-3. How do transactions, an advisory lock and migration checksums make database setup safer to repeat?

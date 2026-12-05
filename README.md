@@ -109,7 +109,7 @@ docker compose down
 
 `down` stops/removes this Compose stack but retains database data. `docker compose down --volumes` also deletes its local database volume; only use it for disposable demo data. Avoid printing `docker compose config` with resolved variables: it can expose secrets. This stack does not start an automatic inbox poller yet.
 
-Real Phase 1 verification and limitations are recorded in [docs/devops-phase1.md](docs/devops-phase1.md).
+Setup verification and known limitations are recorded in [docs/local-development.md](docs/local-development.md).
 
 ## Tests and evaluations
 
