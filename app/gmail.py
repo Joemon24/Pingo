@@ -27,10 +27,14 @@ class Gmail:
             scopes=SCOPES,
         )
         self.transport = GmailTransport(creds)
-        self.service = build("gmail", "v1", http=self.transport, cache_discovery=False)
-        self.users = self.service.users()
-        self.address = self.users.getProfile(userId="me").execute()["emailAddress"]
-        self.label_ids = self._ensure_labels()
+        try:
+            self.service = build("gmail", "v1", http=self.transport, cache_discovery=False)
+            self.users = self.service.users()
+            self.address = self.users.getProfile(userId="me").execute()["emailAddress"]
+            self.label_ids = self._ensure_labels()
+        except BaseException:
+            self.transport.close()
+            raise
 
     def close(self) -> None:
         self.transport.close()
