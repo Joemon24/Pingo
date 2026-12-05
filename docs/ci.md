@@ -14,7 +14,7 @@ flowchart LR
 
 | Job | What it proves or enforces |
 | --- | --- |
-| `test` | Runs the full Python suite, including real PostgreSQL integration tests, plus TypeScript CI-policy tests. |
+| `test` | Runs the full pytest suite, including real PostgreSQL integration and CI-policy/privacy checks. |
 | `gitleaks` | Fetches full history and scans all reachable refs with redaction. A finding fails the job. |
 | `build` | Builds a linux/amd64 image once, exports a tar archive and records its SHA-256 checksum. |
 | `scan` | Verifies the archive checksum, retains every Trivy finding as JSON, then fails for HIGH/CRITICAL findings that have fixes. |
@@ -34,14 +34,13 @@ Pytest is pinned in `uv.lock`; CI uses `uv sync --locked`, then runs:
 
 ```sh
 PINGO_POSTGRES_TESTS=1 PINGO_LIVE_GROQ=0 uv run --no-sync python -B -m pytest -p no:cacheprovider -q
-bun test tests/ci.test.ts
 ```
 
 In hosted CI the service container ID is also supplied. Locally, leaving that ID unset uses the original disposable-container mode. To reproduce service mode, create a PostgreSQL container with the same label, tmpfs, database and loopback settings as the workflow, then supply its ID as `PINGO_POSTGRES_SERVICE_CONTAINER`. Unmarked, persistent, non-loopback or non-test database targets are rejected.
 
 ## Pinned inputs and caches
 
-Every `uses:` action is pinned to a full 40-character commit, with a release-version comment. Bun and uv tool versions are explicit. Scanner archives are versioned and verified against SHA-256 values recorded from their official release checksums before extraction; there is no `curl | sh` installer.
+Every `uses:` action is pinned to a full 40-character commit, with a release-version comment. The test environment uses Python 3.13 and an explicit uv version. CI helpers use the Ubuntu runner's existing Python 3 and its standard library; there is no additional language runtime. Scanner archives are versioned and verified against SHA-256 values recorded from their official release checksums before extraction. Only the expected regular-file binary is extracted, without executing downloaded installer scripts.
 
 The Python base image, uv copy source and PostgreSQL CI service use multi-platform manifest digests. Docker selects the correct platform from that immutable index. The publish artifact is explicitly linux/amd64; the local image scan used that same platform on an ARM Mac.
 
@@ -61,10 +60,10 @@ The pinned input can become vulnerable later. A digest is reproducibility eviden
 ## Scans and findings
 
 ```sh
-bun scripts/ci-tools.ts gitleaks tools.tmp
+python3 scripts/ci_tools.py gitleaks tools.tmp
 tools.tmp/gitleaks git --redact=100 --no-banner --log-level error --log-opts=--all --exit-code 1 .
 
-bun scripts/ci-tools.ts trivy tools.tmp
+python3 scripts/ci_tools.py trivy tools.tmp
 tools.tmp/trivy image --input artifacts.tmp/image.tar --scanners vuln --ignorefile /dev/null \
   --format json --output artifacts.tmp/trivy-all.json --exit-code 0 --no-progress
 tools.tmp/trivy image --input artifacts.tmp/image.tar --scanners vuln --ignorefile /dev/null \
@@ -96,17 +95,27 @@ GitHub references: [container defaults and GITHUB_TOKEN](https://docs.github.com
 
 | Check | Local result |
 | --- | --- |
-| Full Python suite, original disposable mode | 164 passed / 1 skipped |
-| Full Python suite, guarded service mode | 164 passed / 1 skipped |
-| TypeScript policy/privacy checks | 9 passed |
+| Full Python suite, original disposable mode | 177 passed / 1 skipped (21.46s) |
+| Full Python suite, guarded service mode | 177 passed / 1 skipped (16.43s) |
+| CI-policy/privacy checks | Included in pytest; previous separate checks ported without removing their assertions |
 | actionlint 1.7.12 | Passed workflow validation |
 | Gitleaks 8.30.1, non-shallow reachable history | 2 verified false positives; 0 remaining after exact historical fingerprints |
 | linux/amd64 Buildx image | Built and exported successfully |
 | Trivy 0.77.0, initial image | 12 fixable HIGH findings; gate failed as intended |
-| Trivy 0.77.0, rebuilt image | 0 fixable HIGH/CRITICAL; gate passed; other findings retained |
+| Trivy 0.77.0, rebuilt working-tree image | 0 fixable HIGH/CRITICAL; gate passed. All 193 unfixed findings retained: 47 HIGH, 62 MEDIUM, 72 LOW, 12 UNKNOWN; 0 CRITICAL |
 | Hosted jobs, cache transfer, GITHUB_TOKEN/GHCR/private package | **UNVERIFIED** |
 
 The one skipped test is the live Groq test. One existing event-loop deprecation warning remains. No GitHub workflow run, fork PR or registry push was executed locally. The README badge is explicitly marked unverified for this change until a real hosted run is reviewed.
+
+The CI-helper port was verified from the uncommitted working tree based on
+`8fa6f0e`: both full-suite modes above, scanner downloads with checksum checks,
+actionlint, full-history Gitleaks, and the workflow's build/hash/verification/scan
+commands passed. The local image tag was `working-tree`, not a claimed commit
+SHA. The existing nine policy/privacy checks are now pytest tests, with four
+additional installer/toolchain checks. PyYAML 6.0.3 was already locked and is now
+an explicit development dependency; the helper scripts use only the standard
+library. Historical Gitleaks scanning covers committed history, not uncommitted
+changes. The port was reviewed before committing; nothing was pushed during this work.
 
 The workflow's exact build, archive-hash, archive-verification and two Trivy command
 blocks were also executed locally at `df19ee3`. The first BuildKit cache import was

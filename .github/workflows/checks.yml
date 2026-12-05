@@ -42,9 +42,6 @@ jobs:
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.5"
       - run: uv sync --locked
       - name: Full suite including PostgreSQL integration
         env:
@@ -53,7 +50,6 @@ jobs:
         run: |
           test -n "$PINGO_POSTGRES_SERVICE_CONTAINER"
           uv run --no-sync python -B -m pytest -p no:cacheprovider -q
-      - run: bun test tests/ci.test.ts
 
   gitleaks:
     runs-on: ubuntu-latest
@@ -63,10 +59,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.5"
-      - run: bun scripts/ci-tools.ts gitleaks "$RUNNER_TEMP/ci-tools"
+      - run: python3 scripts/ci_tools.py gitleaks "$RUNNER_TEMP/ci-tools"
       - name: Scan all reachable history with redaction
         run: >-
           "$RUNNER_TEMP/ci-tools/gitleaks" git --redact=100 --no-banner
@@ -82,9 +75,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.5"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: memory=1g
@@ -103,7 +93,8 @@ jobs:
             --output "type=docker,dest=$RUNNER_TEMP/pingo-artifacts/image.tar" \
             --cache-from "type=local,src=$RUNNER_TEMP/pingo-build-cache" \
             --cache-to "type=local,dest=$RUNNER_TEMP/pingo-build-cache-next,mode=max" .
-          bun -e 'import {rmSync,renameSync} from "node:fs"; const p=process.env.RUNNER_TEMP; rmSync(p+"/pingo-build-cache",{recursive:true,force:true}); renameSync(p+"/pingo-build-cache-next",p+"/pingo-build-cache");'
+          rm -rf "${RUNNER_TEMP:?}/pingo-build-cache"
+          mv "$RUNNER_TEMP/pingo-build-cache-next" "$RUNNER_TEMP/pingo-build-cache"
       - name: Hash image archive
         working-directory: ${{ runner.temp }}/pingo-artifacts
         run: sha256sum image.tar > image.tar.sha256
@@ -126,9 +117,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.5"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
@@ -136,13 +124,13 @@ jobs:
           path: ${{ runner.temp }}/pingo-artifacts
       - name: Verify image archive
         working-directory: ${{ runner.temp }}/pingo-artifacts
-        run: sha256sum --check image.tar.sha256
+        run: sha256sum -c image.tar.sha256
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/trivy
           key: ${{ runner.os }}-trivy-0.77.0-${{ github.run_id }}
           restore-keys: ${{ runner.os }}-trivy-0.77.0-
-      - run: bun scripts/ci-tools.ts trivy "$RUNNER_TEMP/ci-tools"
+      - run: python3 scripts/ci_tools.py trivy "$RUNNER_TEMP/ci-tools"
       - name: Retain all vulnerability findings
         run: >-
           "$RUNNER_TEMP/ci-tools/trivy" image --input "$RUNNER_TEMP/pingo-artifacts/image.tar"
@@ -176,13 +164,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.5"
       - name: Refuse an existing non-private package
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bun scripts/package-privacy.ts before
+        run: python3 scripts/package_privacy.py before
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
@@ -190,7 +175,7 @@ jobs:
           path: ${{ runner.temp }}/pingo-artifacts
       - name: Verify scanned image archive
         working-directory: ${{ runner.temp }}/pingo-artifacts
-        run: sha256sum --check image.tar.sha256
+        run: sha256sum -c image.tar.sha256
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -205,4 +190,4 @@ jobs:
       - name: Verify published package stays private
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bun scripts/package-privacy.ts after
+        run: python3 scripts/package_privacy.py after

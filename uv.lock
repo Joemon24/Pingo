@@ -1317,6 +1317,7 @@ dev = [
     { name = "ipykernel" },
     { name = "pydantic-evals" },
     { name = "pytest" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -1338,6 +1339,7 @@ dev = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "pydantic-evals", specifier = ">=2.66.0" },
     { name = "pytest", specifier = "==9.2.0" },
+    { name = "pyyaml", specifier = "==6.0.3" },
 ]
 
 [[package]]
