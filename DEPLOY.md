@@ -19,7 +19,7 @@ Copy the environment template into a new checkout if necessary, then edit it pri
 
 ```sh
 uv sync --locked
-test -f .env || cp scripts/.env.example .env
+test -f .env || cp .env.example .env
 chmod 600 .env
 ```
 
@@ -27,23 +27,28 @@ In your demo Supabase project, open **Connect → Session pooler** and use the
 PostgreSQL connection URI with your database password and `sslmode=require`.
 Put it in `DATABASE_URL`. Use the same database on Render.
 
-- For a **fresh** demo project, paste and run each of the five files in
-  `supabase/migrations/` in timestamp order in the Supabase SQL Editor.
+- For a **fresh** demo project, use `uv run --no-sync python -m scripts.migrate`.
+  It applies all five SQL files in order and records their checksums.
 - For an **existing** project, apply only migrations the database is missing.
-  If you use the CLI, start with `npx supabase migration list --linked`. SQL Editor
+  If you use the CLI, start with `bunx supabase migration list --linked`. SQL Editor
   runs can be absent from this history. Check what is present before applying more.
-  Keep the existing data and do not rerun the table-creation migration.
+  Keep the existing data and do not rerun the table-creation migration. The new runner
+  cannot automatically adopt a database previously migrated by hand; do not run it
+  against that database until its migration history has been reconciled.
 
-Seed once. If the database already has manually edited demo articles, check them first
-because seeding upserts article content.
+Seeding inserts missing articles and preserves existing content. Replacing maintained
+articles requires the explicit `--overwrite` flag; do not use that flag during normal deployment.
 
 ```sh
 uv run --no-sync python -m scripts.seed_knowledge_base
 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
 ```
 
-Expected output is `Upserted … knowledge entries` and a passing pytest summary
-with one opt-in live test skipped. For a Docker check on your machine, start Docker
+Expected seed output is `Seeded up to 32 knowledge entries (existing entries preserved)`.
+The default test run skips disposable PostgreSQL tests and the live provider test.
+To include the real database suite, first pull `postgres:16-bookworm`, then run
+`PINGO_POSTGRES_TESTS=1 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q`.
+For a Docker check on your machine, start Docker
 Desktop and run:
 
 ```sh
@@ -55,6 +60,26 @@ Docker's env-file format uses plain `KEY=value` lines. Remove shell quoting arou
 older generated token values in the private env file before passing it to Docker.
 In a second terminal, run the health and readiness checks in step 3 with
 `BASE_URL=http://127.0.0.1:8000`.
+
+The web service and poller fail startup when required provider/database/reviewer
+settings are missing, `DRY_RUN` is false, `DELIVERY_ENABLED` is true, or the polling
+interval is outside 1–3,600 seconds. Complete configuration before starting the app.
+Readiness repeats these configuration checks and queries the schema/seed data;
+it does not validate credentials with Google or Groq.
+
+Gmail requests and token refresh transport have a 15-second socket timeout. The
+transport does not retry or follow redirects; email sending explicitly uses zero
+API retries. Database connections use a 5-second connect timeout, 10-second statement
+timeout and 2-second lock timeout. These database session limits also apply to the
+current migration and seed commands; larger future migrations need a deliberate
+separate migration budget.
+
+The optional poller handles SIGTERM/SIGINT with a stop event, starts at most one item
+per tick, and finishes the current item before exiting. A POSIX 180-second tick
+deadline interrupts stalled work; failure bookkeeping can then take a further bounded
+database operation. Allow at least 210 seconds of stop grace when deploying this
+worker (for example Docker's `--stop-timeout 210`). The worker targets Linux/macOS,
+not native Windows. This guide still provisions only the web service.
 
 ## 2. Configure Google and Render
 
@@ -131,15 +156,18 @@ The previous local Desktop OAuth command remains available without `--hosted`.
 ## 3. Run the post-deploy smoke check
 
 ```sh
+curl -i --max-time 120 "$BASE_URL/live"
 curl -i --max-time 120 "$BASE_URL/health"
-curl -i -u admin --max-time 120 "$BASE_URL/ready"
+curl -i --max-time 120 "$BASE_URL/ready"
+curl -i --max-time 120 "$BASE_URL/"
 ```
 
-Enter the dashboard password at curl's prompt. Expect HTTP 200 with
-`{"status":"ok"}` and then HTTP 200 with
-`{"status":"ready","delivery_enabled":false}`. Health is public and does no
-database work. Readiness requires login and checks config presence, database schema,
-and seeded knowledge. It does not contact Google or Groq.
+Expect HTTP 200 with `{"status":"ok"}` from `/live` and `/health`, HTTP 200 with
+`{"status":"ready"}` from `/ready`, and HTTP 401 from the dashboard without login.
+All probes are public and require no reviewer credentials. Readiness returns 503 for
+an unavailable database or missing schema/seed data; unsupported configuration prevents
+startup. Render uses `/ready` for routing health, while `/live` remains the process-only
+probe. None of these checks establishes live Google or Groq connectivity.
 
 1. Open `$BASE_URL/` in a private window. Sign in, check that the case list loads,
    and confirm the sidebar shows **Delivery disabled**.

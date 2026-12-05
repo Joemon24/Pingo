@@ -64,7 +64,9 @@ Open http://127.0.0.1:8000 and sign in. **Check Gmail** processes one inbox mess
 Both probes work without reviewer authentication and return only a generic status:
 
 - `GET /live`: HTTP 200 when the web process responds; never queries the database. `/health` remains a compatible alias.
-- `GET /ready`: HTTP 200 when required Gmail/Groq/database/reviewer configuration is present, expected database tables are accessible, and at least seven knowledge sections are seeded. Otherwise HTTP 503. Both `DRY_RUN=true` and `DRY_RUN=false` are allowed.
+- `GET /ready`: HTTP 200 when supported draft-only configuration is present, expected database tables are accessible, and at least seven knowledge sections are seeded. Otherwise HTTP 503. Only `DRY_RUN=true` and `DELIVERY_ENABLED=false` are supported.
+
+The web service and poller validate required settings at startup. Missing configuration, an unsupported mode, or `POLL_INTERVAL_SECONDS` outside 1–3,600 prevents startup. No credentials are validated with external providers at startup.
 
 Readiness does not call Gmail or Groq, validate credentials with those providers, or prove the full workflow works. Reviewer routes remain authenticated. Keep probes on an internal network or restrict their public ingress in a hosted deployment.
 
@@ -94,11 +96,11 @@ curl --fail http://127.0.0.1:8000/live
 curl --fail http://127.0.0.1:8000/ready
 ```
 
-Compose starts PostgreSQL, waits for its health check, runs migrations, seeds the knowledge base, then starts the app. The `migrate` and `seed` containers should exit successfully (code 0); they are jobs, not long-running servers. The app stays unhealthy until all required configuration is supplied. Do not put fake credentials in a public demo and call that a verified integration.
+Compose starts PostgreSQL, waits for its health check, runs migrations, seeds the knowledge base, then starts the app. The `migrate` and `seed` containers should exit successfully (code 0); they are jobs, not long-running servers. The app fails startup if required configuration is absent. Do not put fake credentials in a public demo and call that a verified integration.
 
 The migration runner records filenames/checksums in `schema_migrations`, applies pending SQL in one transaction, and takes a database lock so two runners cannot migrate together. It rejects edits to previously applied migrations. Use it only on a fresh database or one already managed by this runner; it does not automatically adopt a pre-existing manually migrated Supabase database.
 
-Compose uses the initial PostgreSQL user as the schema owner for this local demo. Separate migration-owner/runtime roles and least-privilege grants remain deployment work. The seed job upserts the repository knowledge articles and may overwrite dashboard edits when rerun: use a dedicated demo database. PostgreSQL initialization passwords only take effect on the first creation of its data volume; do not regenerate the password for an existing volume without also changing the database role password.
+Compose uses the initial PostgreSQL user as the schema owner for this local demo. Separate migration-owner/runtime roles and least-privilege grants remain deployment work. The seed job inserts missing articles and preserves existing content; replacing maintained articles requires `python -m scripts.seed_knowledge_base --overwrite`. PostgreSQL initialization passwords only take effect on the first creation of its data volume; do not regenerate the password for an existing volume without also changing the database role password.
 
 For local Python access to this Compose database, either execute commands inside the app container or deliberately add a loopback PostgreSQL port yourself; the container hostname `postgres` is not a host-machine address. Compose overrides `DATABASE_URL` inside its app/jobs.
 
@@ -116,6 +118,15 @@ Setup verification and known limitations are recorded in [docs/local-development
 ```sh
 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
 ```
+
+For disposable PostgreSQL integration tests, start Docker and cache the image, then run:
+
+```sh
+docker pull postgres:16-bookworm
+PINGO_POSTGRES_TESTS=1 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
+```
+
+The database fixture generates its own credentials, creates a temporary container with a loopback-only port and in-memory data, uses a fresh database per test, and removes it afterward. It never uses your `DATABASE_URL`. Enabling these tests requires Docker; an unavailable daemon/image fails the run rather than being counted as a pass. Leave live provider tests disabled.
 
 The default suite exercises routing, citation rejection, structured outputs, provider failures, duplicate events, reviewer authorization, and delivery safeguards with mocked dependencies. Live provider checks require explicit opt-in. The evaluation harness supports seeded claims, extraction coverage, agreement with reference annotations, and prompt-version replay. Raw reports and completed human-label files are local artifacts. See [the evaluation protocol](docs/phase1b.md).
 
