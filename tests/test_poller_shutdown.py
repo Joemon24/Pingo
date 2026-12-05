@@ -20,8 +20,10 @@ def poller():
 @pytest.mark.skipif(sys.platform == "win32", reason="Worker signal contract targets Linux/macOS")
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
 def test_signal_finishes_current_item_and_starts_no_next_item(sig):
+    root = Path(__file__).resolve().parents[1]
     env = {**os.environ, "DATABASE_URL": "postgresql://localhost/pingo_test",
-           "DASHBOARD_PASSWORD": "test", "PYTHONUNBUFFERED": "1"}
+           "DASHBOARD_PASSWORD": "test", "PYTHONUNBUFFERED": "1",
+           "PYTHONPATH": str(root) + os.pathsep + os.environ.get("PYTHONPATH", "")}
     process = subprocess.Popen(
         [sys.executable, "-B", str(Path(__file__).parent / "fixtures/poller_signal_worker.py")],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,

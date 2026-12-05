@@ -1,7 +1,12 @@
 from unittest.mock import Mock
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+import time
 
 import pytest
 import requests
+from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpRequest
 
 from app import db
 from app.gmail_transport import GmailTransport
@@ -51,3 +56,44 @@ def test_token_refresh_uses_same_timeout():
         assert request.call_args.kwargs["timeout"] == 15
     finally:
         transport.close()
+
+
+@pytest.mark.parametrize("behavior", ["unauthorized", "timeout"])
+def test_real_discovery_client_does_not_replay_post(behavior):
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            calls.append(self.command)
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            if behavior == "timeout":
+                time.sleep(0.2)
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            try:
+                self.wfile.write(b'{"error":{"message":"test rejection"}}')
+            except BrokenPipeError:
+                pass
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+    thread.start()
+    transport = GmailTransport(Mock(), timeout=0.05)
+    try:
+        request = HttpRequest(
+            transport, lambda response, content: content,
+            f"http://127.0.0.1:{server.server_port}/send", method="POST", body=b"test",
+        )
+        expected = requests.Timeout if behavior == "timeout" else HttpError
+        with pytest.raises(expected):
+            request.execute(num_retries=0)
+        assert calls == ["POST"]
+    finally:
+        transport.close()
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
