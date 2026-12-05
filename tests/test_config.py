@@ -67,5 +67,5 @@ def test_real_process_fails_startup_before_provider_initialization(entrypoint):
     result = subprocess.run(command, env=env, cwd=Path(__file__).resolve().parents[1],
                             capture_output=True, text=True, timeout=15)
     assert result.returncode != 0
-    assert '"event":"startup_config_invalid"' in result.stderr
+    assert "Required service configuration is missing" in result.stderr
     assert "GroqProvider" not in result.stderr

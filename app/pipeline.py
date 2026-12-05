@@ -15,7 +15,6 @@ from app.gmail import (
 )
 from app.guards import skip_reason
 from app.telemetry import execution, new_trace
-from app.telemetry import log_event
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -42,7 +41,7 @@ def handle_message(gmail: Gmail, message_id: str) -> dict | None:
         if existing and existing["status"] in {"processed", "skipped"}:
             apply_labels(gmail, message_id, existing["result"] or {})
         elif existing and existing["status"] == "failed" and existing["attempts"] >= MAX_ATTEMPTS:
-            log_event("attempts_exhausted", "processing", "failure", level=logging.WARNING)
+            logger.warning("Event exhausted processing attempts and requires review")
             apply_labels(gmail, message_id, {"action": "escalate"})
         return
 
@@ -54,18 +53,18 @@ def handle_message(gmail: Gmail, message_id: str) -> dict | None:
         result.update(trace_id=trace_id, stages=entries, prompt_version=PROMPT_VERSION)
         saved = db.finish_event(event["id"], event["attempts"], status, result)
     except Exception as exc:
-        log_event("processing_failed", "processing", "failure", level=logging.ERROR)
+        logger.error("Processing attempt %s failed (%s)", event["attempts"], type(exc).__name__)
         db.fail_event(event["id"], event["attempts"], "Processing failed")
         raise
     finally:
         execution.reset(token)
 
     if not saved:
-        log_event("lease_superseded", "processing", "skipped")
+        logger.info("Discarded result from superseded processing attempt")
         return
 
     apply_labels(gmail, message_id, result)
-    log_event("processing_complete", "processing", "success")
+    logger.info("Dry-run processing completed with status=%s", status)
     return result
 
 

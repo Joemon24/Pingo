@@ -40,7 +40,7 @@ def test_signal_finishes_current_item_and_starts_no_next_item(sig):
         assert "item-finished:first" in output
         assert "client-closed" in output
         assert "item-started:second" not in output
-        assert '"event":"poller_stopped"' in errors
+        assert "Poller stopped" in errors
     finally:
         if process.poll() is None:
             process.kill()
