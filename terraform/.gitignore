@@ -6,6 +6,7 @@
 # Operator inputs and saved execution plans must not enter git.
 *.tfvars
 *.tfvars.json
+tfplan
 *.tfplan
 *.plan
 crash.log
