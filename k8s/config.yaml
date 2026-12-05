@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pingo-config
+data:
+  DRY_RUN: "true"
+  DELIVERY_ENABLED: "false"
+  POLL_INTERVAL_SECONDS: "60"
+  METRICS_HOST: "0.0.0.0"
+  METRICS_PORT: "9100"
+  PORT: "8000"
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+  HOME: /tmp
+  DASHBOARD_USERNAME: reviewer

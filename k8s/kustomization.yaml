@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pingo
+resources:
+  - namespace.yaml
+  - config.yaml
+  - startup-access.yaml
+  - postgres.yaml
+  - migrate.yaml
+  - seed.yaml
+  - web.yaml
+  - poller.yaml
+images:
+  - name: pingo-app
+    newName: pingo
+    newTag: 6d3483f688ad5d3da84ac54c1c7c5b1d398e5f2c
