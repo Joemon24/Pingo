@@ -6,6 +6,8 @@
 
 Local logs, private metrics, poller health and alert commands are explained in [observability](docs/observability.md).
 
+The [local Kubernetes guide](docs/kubernetes.md) covers kind startup, ordered database Jobs, hardened web/poller pods, port-forward access and recorded failure drills. PostgreSQL in kind is a disposable local demo; managed PostgreSQL on RDS is the planned AWS database.
+
 Pingo turns support email into a cited reply draft for a human reviewer. Its demo retailer, Gears and Co, sells chargers, power banks, and wireless earbuds. A plausible answer can still invent product behavior or promise a refund. Pingo retrieves company articles, validates model output, and records why each message became a draft or an escalation. Email delivery is disabled by default.
 
 ## Architecture
