@@ -22,3 +22,6 @@ dev = [
     "ipykernel>=7.4.0",
     "pydantic-evals>=2.66.0",
 ]
+
+[tool.pytest.ini_options]
+markers = ["postgres: requires explicitly enabled disposable Docker PostgreSQL tests"]
