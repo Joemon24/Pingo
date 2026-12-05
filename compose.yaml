@@ -9,6 +9,7 @@ x-app: &app
     DATABASE_URL: postgresql://pingo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pingo
     DRY_RUN: "true"
     DELIVERY_ENABLED: "false"
+    METRICS_HOST: "0.0.0.0"
 
 services:
   postgres:
@@ -51,6 +52,7 @@ services:
       PORT: "8000"
       DRY_RUN: "true"
       DELIVERY_ENABLED: "false"
+      METRICS_HOST: "0.0.0.0"
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -60,6 +62,33 @@ services:
       timeout: 8s
       start_period: 20s
       retries: 3
+
+  poller:
+    <<: *app
+    command: ["/app/.venv/bin/python", "-m", "app.poller"]
+    restart: unless-stopped
+    stop_grace_period: 180s
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    # Exporter liveness only. Prometheus checks persisted progress separately.
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=15).close()"]
+      interval: 30s
+      timeout: 18s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v3.10.0@sha256:4a61322ac1103a0e3aea2a61ef1718422a48fa046441f299d71e660a3bc71ae9
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=24h"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      - app
+      - poller
+    # No published ports for Prometheus or either metrics exporter.
+    mem_limit: 256m
 
 volumes:
   postgres-data:
