@@ -4,11 +4,17 @@ from psycopg.types.json import Jsonb
 
 from app.config import settings
 
+STATEMENT_TIMEOUT_MS = 10000
+LOCK_TIMEOUT_MS = 2000
+
 
 def connect() -> psycopg.Connection:
     if not settings.database_url.strip():
         raise psycopg.OperationalError("DATABASE_URL is required")
-    return psycopg.connect(settings.database_url, autocommit=True, row_factory=dict_row, connect_timeout=5)
+    return psycopg.connect(
+        settings.database_url, autocommit=True, row_factory=dict_row, connect_timeout=5,
+        options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS} -c lock_timeout={LOCK_TIMEOUT_MS}",
+    )
 
 
 def start_event(gmail_message_id: str, max_attempts: int) -> dict | None:

@@ -5,6 +5,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 from app.config import settings
+from app.gmail_transport import GmailTransport
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 PROCESSED_LABEL = "ai-processed"
@@ -25,10 +26,14 @@ class Gmail:
             client_secret=settings.google_client_secret,
             scopes=SCOPES,
         )
-        self.service = build("gmail", "v1", credentials=creds, cache_discovery=False)
+        self.transport = GmailTransport(creds)
+        self.service = build("gmail", "v1", http=self.transport, cache_discovery=False)
         self.users = self.service.users()
         self.address = self.users.getProfile(userId="me").execute()["emailAddress"]
         self.label_ids = self._ensure_labels()
+
+    def close(self) -> None:
+        self.transport.close()
 
     def _ensure_labels(self) -> dict[str, str]:
         labels = self.users.labels().list(userId="me").execute().get("labels", [])

@@ -21,7 +21,9 @@ def test_gmail_credentials_use_environment_refresh_token(monkeypatch):
     ]}
     monkeypatch.setattr(gmail, "build", build)
     gmail.Gmail()
-    assert build.call_args.kwargs["credentials"].refresh_token == "private-fixture-token"
+    transport = build.call_args.kwargs["http"]
+    assert transport.credentials.refresh_token == "private-fixture-token"
+    assert transport.timeout == 15
 
 
 def test_hosted_oauth_requires_exact_redirect_and_state():
