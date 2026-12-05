@@ -8,6 +8,32 @@ STATEMENT_TIMEOUT_MS = 10000
 LOCK_TIMEOUT_MS = 2000
 
 
+def record_poll_success():
+    with connect() as conn:
+        conn.execute("INSERT INTO poller_state (id,last_success) VALUES (1,clock_timestamp()) "
+                     "ON CONFLICT (id) DO UPDATE SET last_success=excluded.last_success")
+
+
+def observation_snapshot():
+    """Fixed aggregate labels only; failures expose no driver messages or connection URLs."""
+    try:
+        settings.validate_runtime()
+        with connect() as conn, conn.transaction():
+            conn.execute("SET LOCAL statement_timeout='1500ms'")
+            conn.execute("SET LOCAL lock_timeout='500ms'")
+            conn.execute("select e.available_at,r.action,d.status,k.content from events e "
+                         "left join draft_reviews r on r.event_id=e.id left join deliveries d on d.review_id=r.id "
+                         "cross join knowledge_base k limit 0")
+            conn.execute("select report from evaluation_runs limit 0")
+            conn.execute("select reviewer from knowledge_edits limit 0")
+            seeded = conn.execute("select count(distinct section) as count from knowledge_base").fetchone()["count"] >= 7
+            last = conn.execute("select extract(epoch from last_success) as value from poller_state where id=1").fetchone()
+            rows = conn.execute("select status,count(*) as count from events group by status").fetchall()
+        return int(seeded), float(last["value"]) if last else 0.0, {row["status"]: row["count"] for row in rows}
+    except (psycopg.Error, ValueError):
+        return 0, 0.0, {}
+
+
 def connect() -> psycopg.Connection:
     if not settings.database_url.strip():
         raise psycopg.OperationalError("DATABASE_URL is required")

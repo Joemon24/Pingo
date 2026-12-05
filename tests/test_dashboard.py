@@ -49,12 +49,16 @@ def test_poll_calls_worker_with_bounded_batch(dashboard, monkeypatch):
 
     worker = Mock(return_value={"found": 1, "failed": 0})
     monkeypatch.setattr(poller, "poll_once", worker)
+    from app import db
+    heartbeat = Mock()
+    monkeypatch.setattr(db, "record_poll_success", heartbeat)
     response = client.post(
         "/api/poll", auth=("reviewer", "test-password"),
         headers={"X-Pingo-Action": "dashboard"},
     )
     assert response.json() == {"found": 1, "failed": 0}
     worker.assert_called_once_with(max_results=1)
+    heartbeat.assert_called_once_with()
 
 
 def test_delivery_requires_authentication_and_explicit_dashboard_request(dashboard, monkeypatch):
@@ -157,7 +161,8 @@ def test_readiness_checks_config_and_required_database_tables(dashboard, monkeyp
     conn.execute.return_value.fetchone.return_value = {"count": 7}
     monkeypatch.setattr(db, "connect", connect)
     assert client.get("/ready").json() == {"status": "ready"}
-    assert conn.execute.call_count == 4
+    assert conn.execute.call_count == 5
+    assert any("poller_state" in call.args[0] for call in conn.execute.call_args_list)
     connect.reset_mock()
     monkeypatch.delenv("GROQ_API_KEY")
     assert client.get("/ready").status_code == 503

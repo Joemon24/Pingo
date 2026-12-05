@@ -1,0 +1,32 @@
+x-test: &test
+  image: pingo:phase4-review
+  env_file: !reset []
+  environment:
+    GOOGLE_CLIENT_ID: test-placeholder
+    GOOGLE_CLIENT_SECRET: test-placeholder
+    GOOGLE_REFRESH_TOKEN: test-placeholder
+    GROQ_API_KEY: test-placeholder
+    DASHBOARD_PASSWORD: test-placeholder
+services:
+  migrate:
+    <<: *test
+  seed:
+    <<: *test
+  app:
+    <<: *test
+  poller:
+    <<: *test
+    environment:
+      GOOGLE_CLIENT_ID: test-placeholder
+      GOOGLE_CLIENT_SECRET: test-placeholder
+      GOOGLE_REFRESH_TOKEN: test-placeholder
+      GROQ_API_KEY: test-placeholder
+      DASHBOARD_PASSWORD: test-placeholder
+      # Deliberately unreachable proxy: no Gmail/Groq requests leave the drill.
+      HTTPS_PROXY: http://127.0.0.1:9
+      HTTP_PROXY: http://127.0.0.1:9
+      NO_PROXY: postgres,app,poller,localhost,127.0.0.1
+      POLL_INTERVAL_SECONDS: '5'
+  postgres:
+    labels:
+      pingo.test: observability
