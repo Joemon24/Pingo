@@ -1,8 +1,9 @@
 # Logs, metrics and poller health
 
 Pingo remains draft-only: `DRY_RUN=true`, `DELIVERY_ENABLED=false`. Monitoring
-does not enable delivery. Phase 4 hosted CI is **UNVERIFIED** until these changes
-are pushed and run. Phase 3 hosted CI passed on
+does not enable delivery. Phase 4 hosted CI passed on
+[main, commit `6d3483f` (CI #12)](https://github.com/Joemon24/Pingo/actions/runs/47517016597),
+with test, Gitleaks, build, scan and publish all successful. Phase 3 hosted CI passed on
 [deployment, commit `1a0ec95` (CI #2)](https://github.com/Joemon24/Pingo/actions/runs/47508610946)
 and [main, commit `05d9614` (CI #4)](https://github.com/Joemon24/Pingo/actions/runs/47508640898).
 The GHCR package is private and commit-SHA tags are published. The image retains
@@ -219,7 +220,7 @@ The failed attempt is not counted as a pass; the full repeat produced the result
 above. The live Groq test is the one skip; the existing event-loop deprecation
 warning remains.
 
-**UNVERIFIED:** Phase 4 hosted CI; live Gmail/Groq success; public/cloud network
+**UNVERIFIED:** live Gmail/Groq success; public/cloud network
 controls; dead-exporter `up=0` fault branches; the full ten-minute first-success
 grace measured by waiting ten minutes; and a worst-case 175-second shutdown.
 The existing short real-signal and deadline tests passed. Alert delivery to a
