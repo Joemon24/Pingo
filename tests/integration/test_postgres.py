@@ -5,79 +5,11 @@ import time
 
 from fastapi.testclient import TestClient
 import psycopg
-from psycopg import sql
 import pytest
-from uuid import uuid4
 
 from scripts import migrate, seed_knowledge_base
 
 pytestmark = pytest.mark.postgres
-
-
-def test_heartbeat_rls_preserves_runtime_owner_access_and_denies_non_owner(database, monkeypatch):
-    """Match Compose's table-owner runtime pattern without relying on superuser bypass."""
-    owner = "heartbeat_owner_" + uuid4().hex
-    peer = "heartbeat_peer_" + uuid4().hex
-    original_connect = database.connect
-    with original_connect() as admin:
-        original_owner = admin.execute("SELECT pg_get_userbyid(relowner) AS owner FROM pg_class "
-                                       "WHERE oid='poller_state'::regclass").fetchone()["owner"]
-        created = []
-        try:
-            for role in (owner, peer):
-                admin.execute(sql.SQL("CREATE ROLE {} NOLOGIN NOSUPERUSER NOBYPASSRLS").format(sql.Identifier(role)))
-                created.append(role)
-            admin.execute(sql.SQL("ALTER TABLE poller_state OWNER TO {}").format(sql.Identifier(owner)))
-            admin.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE ON poller_state TO {}").format(sql.Identifier(peer)))
-
-            def runtime_connect():
-                conn = original_connect()
-                conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(owner)))
-                return conn
-
-            monkeypatch.setattr(database, "connect", runtime_connect)
-            with database.connect() as runtime:
-                flags = runtime.execute("SELECT current_user AS role,rolsuper,rolbypassrls FROM pg_roles "
-                                        "WHERE rolname=current_user").fetchone()
-                assert flags == {"role": owner, "rolsuper": False, "rolbypassrls": False}
-                security = runtime.execute("SELECT relrowsecurity,relforcerowsecurity FROM pg_class "
-                                           "WHERE oid='poller_state'::regclass").fetchone()
-                assert security == {"relrowsecurity": True, "relforcerowsecurity": False}
-            database.record_poll_success()  # INSERT through the actual application helper.
-            with database.connect() as runtime:
-                first = runtime.execute("SELECT last_success FROM poller_state WHERE id=1").fetchone()["last_success"]
-            time.sleep(0.02)
-            database.record_poll_success()  # ON CONFLICT UPDATE as the same runtime role.
-            with database.connect() as runtime:
-                assert runtime.execute("SELECT last_success FROM poller_state WHERE id=1").fetchone()["last_success"] > first
-            with original_connect() as outsider:
-                outsider.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(peer)))
-                assert outsider.execute("SELECT * FROM poller_state").fetchall() == []
-                with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                    outsider.execute("INSERT INTO poller_state(id,last_success) VALUES(1,clock_timestamp()) "
-                                     "ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success")
-        finally:
-            admin.execute(sql.SQL("ALTER TABLE poller_state OWNER TO {}").format(sql.Identifier(original_owner)))
-            if peer in created:
-                admin.execute(sql.SQL("REVOKE ALL ON poller_state FROM {}").format(sql.Identifier(peer)))
-            for role in reversed(created):
-                admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
-
-
-def test_poll_success_is_persisted_and_visible_across_connections(database, monkeypatch):
-    from app import telemetry
-    monkeypatch.setattr(type(database.settings), "validate_runtime", lambda self: None)
-    seed_knowledge_base.main()
-    assert database.observation_snapshot()[:2] == (1, 0.0)
-    telemetry.poll_completed({"found": 0, "failed": 0}, time.perf_counter())
-    first = database.observation_snapshot()[1]
-    assert time.time() - 5 < first <= time.time()
-    time.sleep(0.02)
-    telemetry.poll_completed({"found": 0, "failed": 0}, time.perf_counter())
-    second = database.observation_snapshot()[1]
-    assert second > first
-    telemetry.poll_completed({"found": 1, "failed": 1}, time.perf_counter())
-    assert database.observation_snapshot()[1] == second
 
 
 def test_all_migrations_are_recorded_and_rerun_is_noop(database):

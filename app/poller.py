@@ -2,19 +2,16 @@ import logging
 import signal
 from contextlib import contextmanager
 from threading import Event
-from time import perf_counter
 
 from google.auth.exceptions import RefreshError
 
 from app.config import settings
 from app.gmail import Gmail
 from app.pipeline import handle_message, require_dry_run
-from app import telemetry
 
-telemetry.configure_logging()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("poller")
-# Reserve five seconds of Compose's 180-second stop budget for exporter cleanup.
-WORK_ITEM_TIMEOUT_SECONDS = 175
+WORK_ITEM_TIMEOUT_SECONDS = 180
 
 
 class WorkItemTimeout(TimeoutError):
@@ -54,18 +51,14 @@ def poll_once(max_results: int = 10, *, stop_event: Event | None = None) -> dict
             except Exception as exc:
                 failed += 1
                 # One bad email must not stop the loop.
-                telemetry.log_event("item_failed", "processing", "failure", level=logging.ERROR)
+                logger.error("Message handling failed (%s)", type(exc).__name__)
         return {"found": len(message_ids), "failed": failed}
     finally:
         gmail.close()
 
 
 def main() -> None:
-    try:
-        settings.validate_runtime()
-    except ValueError:
-        telemetry.log_event("startup_config_invalid", outcome="failure", level=logging.ERROR)
-        raise
+    settings.validate_runtime()
     require_dry_run()
     stop = Event()
 
@@ -73,35 +66,22 @@ def main() -> None:
         stop.set()
 
     previous = {sig: signal.signal(sig, request_stop) for sig in (signal.SIGTERM, signal.SIGINT)}
-    server, thread = telemetry.start_metrics()
-    telemetry.log_event("poller_started", "poll", "started")
+    logger.info("Polling every %s seconds", settings.poll_interval_seconds)
     try:
         while not stop.is_set():
-            token = telemetry.correlation.set(telemetry.new_trace())
-            started = perf_counter()
             try:
                 with item_deadline():
                     result = poll_once(max_results=1, stop_event=stop)
-                    if not stop.is_set():
-                        telemetry.poll_completed(result, started)
+                if result["found"]:
+                    logger.info("Inbox check found %s messages with %s errors", result["found"], result["failed"])
             except Exception as exc:
-                telemetry.poll_outcomes.labels("failure").inc()
-                telemetry.log_event("poll_failed", "poll", "failure", perf_counter() - started, logging.ERROR)
-            finally:
-                telemetry.correlation.reset(token)
+                logger.error("Poll failed (%s)", type(exc).__name__)
             stop.wait(settings.poll_interval_seconds)
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
-        telemetry.log_event("poller_stopped", "poll", "stopped")
+        logger.info("Poller stopped")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception:
-        # No raw startup exception/traceback, which can carry configuration values.
-        raise SystemExit(1) from None
+    main()

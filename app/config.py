@@ -24,8 +24,6 @@ class Settings(BaseSettings):
     poll_interval_seconds: int = Field(default=60, ge=1, le=3600)
     dashboard_username: str = "admin"
     dashboard_password: str = ""
-    metrics_host: str = "127.0.0.1"
-    metrics_port: int = Field(default=9100, ge=1, le=65535)
 
     def validate_runtime(self) -> None:
         """Validate the supported draft-only service without exposing input values."""

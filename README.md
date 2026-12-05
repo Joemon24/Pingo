@@ -2,9 +2,7 @@
 
 [![CI](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml/badge.svg?branch=deployment)](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml?query=branch%3Adeployment)
 
-**Phase 3 verified:** hosted CI passed on [deployment, commit `1a0ec95` (run #2)](https://github.com/Joemon24/Pingo/actions/runs/47508610946) and [main, commit `05d9614` (run #4)](https://github.com/Joemon24/Pingo/actions/runs/47508640898). The GHCR package is private and commit-SHA tags are published. These results cover Phase 3; Phase 4 hosted CI remains unverified. The image retains **193 unfixed findings, including 47 HIGH**; see [local vulnerability findings](docs/image-findings.md).
-
-Local logs, private metrics, poller health and alert commands are explained in [observability](docs/observability.md).
+The current workflow is **UNVERIFIED on GitHub** until this branch is pushed and a real run is reviewed. The badge alone does not establish that the local changes passed hosted CI. See [CI and image publishing](docs/ci.md) and the [local vulnerability findings](docs/image-findings.md).
 
 Pingo turns support email into a cited reply draft for a human reviewer. Its demo retailer, Gears and Co, sells chargers, power banks, and wireless earbuds. A plausible answer can still invent product behavior or promise a refund. Pingo retrieves company articles, validates model output, and records why each message became a draft or an escalation. Email delivery is disabled by default.
 
@@ -102,20 +100,20 @@ curl --fail http://127.0.0.1:8000/live
 curl --fail http://127.0.0.1:8000/ready
 ```
 
-Compose starts PostgreSQL, waits for its health check, runs migrations, seeds the knowledge base, then starts the app and poller. The `migrate` and `seed` containers must exit successfully (code 0); they are jobs, not long-running servers. The app and poller fail startup if required configuration is absent. Test-only provider configuration does not establish a verified provider integration.
+Compose starts PostgreSQL, waits for its health check, runs migrations, seeds the knowledge base, then starts the app. The `migrate` and `seed` containers should exit successfully (code 0); they are jobs, not long-running servers. The app fails startup if required configuration is absent. Do not put fake credentials in a public demo and call that a verified integration.
 
 The migration runner records filenames/checksums in `schema_migrations`, applies pending SQL in one transaction, and takes a database lock so two runners cannot migrate together. It rejects edits to previously applied migrations. Use it only on a fresh database or one already managed by this runner; it does not automatically adopt a pre-existing manually migrated Supabase database.
 
 Compose uses the initial PostgreSQL user as the schema owner for this local demo. Separate migration-owner/runtime roles and least-privilege grants remain deployment work. The seed job inserts missing articles and preserves existing content; replacing maintained articles requires `python -m scripts.seed_knowledge_base --overwrite`. PostgreSQL initialization passwords only take effect on the first creation of its data volume; do not regenerate the password for an existing volume without also changing the database role password.
 
-For local Python access to this Compose database, execute commands inside the app container or explicitly configure a loopback PostgreSQL port; the container hostname `postgres` is not a host-machine address. Compose overrides `DATABASE_URL` inside the app, poller and jobs.
+For local Python access to this Compose database, either execute commands inside the app container or deliberately add a loopback PostgreSQL port yourself; the container hostname `postgres` is not a host-machine address. Compose overrides `DATABASE_URL` inside its app/jobs.
 
 ```sh
 docker compose logs --tail=100 migrate seed app
 docker compose down
 ```
 
-`down` stops/removes this Compose stack but retains database data. `docker compose down --volumes` also deletes its local database volume; only use it for disposable demo data. Avoid printing `docker compose config` with resolved variables: it can expose secrets. The stack includes an automatic inbox poller and internal Prometheus monitoring; neither metrics ports nor Prometheus have published host ports.
+`down` stops/removes this Compose stack but retains database data. `docker compose down --volumes` also deletes its local database volume; only use it for disposable demo data. Avoid printing `docker compose config` with resolved variables: it can expose secrets. This stack does not start an automatic inbox poller yet.
 
 Setup verification and known limitations are recorded in [docs/local-development.md](docs/local-development.md).
 
@@ -132,7 +130,7 @@ docker pull postgres:16-bookworm
 PINGO_POSTGRES_TESTS=1 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
 ```
 
-The database fixture generates its own credentials, creates a temporary container with a loopback-only port and in-memory data, uses a fresh database per test, and removes it afterward. It never selects the test server from `DATABASE_URL`. Enabling these tests requires Docker; an unavailable daemon/image fails the run rather than being counted as a pass. Live provider tests are disabled by default.
+The database fixture generates its own credentials, creates a temporary container with a loopback-only port and in-memory data, uses a fresh database per test, and removes it afterward. It never uses your `DATABASE_URL`. Enabling these tests requires Docker; an unavailable daemon/image fails the run rather than being counted as a pass. Leave live provider tests disabled.
 
 The default suite exercises routing, citation rejection, structured outputs, provider failures, duplicate events, reviewer authorization, and delivery safeguards with mocked dependencies. Live provider checks require explicit opt-in. The evaluation harness supports seeded claims, extraction coverage, agreement with reference annotations, and prompt-version replay. Raw reports and completed human-label files are local artifacts. See [the evaluation protocol](docs/phase1b.md).
 
@@ -140,4 +138,4 @@ The default suite exercises routing, citation rejection, structured outputs, pro
 
 The dashboard supports one reviewer. Its login limiter runs in process. Citation checks establish provenance, while factual support and coverage require separate evaluation. In a live replay of one Bluetooth email, v2 passed citation validation in 3 of 10 drafts and v3 in 5 of 10. These counts describe repeated generations for one input.
 
-Planned work includes evaluating a bounded citation correction, measuring groundedness on independently labeled natural drafts, and verifying the hosted review workflow. The repository contains a Render configuration and [deployment checklist](DEPLOY.md). Phase 3 hosted CI has passed; public application deployment and Phase 4 hosted CI remain unverified.
+Planned work includes evaluating a bounded citation correction, measuring groundedness on independently labeled natural drafts, and verifying the hosted review workflow. The repository contains a Render configuration and [deployment checklist](DEPLOY.md). Public deployment and a successful hosted CI run still require verification.

@@ -1,13 +1,6 @@
 # CI and image publishing
 
-**Phase 3 hosted workflow: VERIFIED.** Hosted CI passed, the GHCR package is private, and commit-SHA tags are published. The linked runs have successful conclusions and match the documented branches and commits. These results do not verify Phase 4 hosted CI or establish cache hits in every job. The known image limitation remains **193 unfixed findings, including 47 HIGH**.
-
-### Hosted run evidence
-
-| Branch | Commit | Successful hosted run |
-| --- | --- | --- |
-| `deployment` | `1a0ec95` | [CI #2](https://github.com/Joemon24/Pingo/actions/runs/47508610946) |
-| `main` | `05d9614` | [CI #4](https://github.com/Joemon24/Pingo/actions/runs/47508640898) |
+**Hosted workflow: UNVERIFIED.** The workflow has not been pushed or run on GitHub during this work. Local results below are not hosted CI results. GHCR login, actual package visibility, artifact transfer and hosted caching remain unverified until a real run is supplied.
 
 ## What happens
 
@@ -90,11 +83,11 @@ The original full-history Gitleaks run found two false positives:
 
 ## Private GHCR publishing
 
-Successful trusted pushes produce a full commit-SHA tag under `ghcr.io/joemon24/pingo`. There is no `latest` tag. This tag identifies the source revision; the registry digest identifies the immutable image content. Tags themselves are mutable registry references.
+Successful trusted pushes produce `ghcr.io/joemon24/pingo:<full-commit-sha>`. There is no `latest` tag. This tag identifies the source revision; the registry digest identifies the immutable image content. Do not treat tags themselves as immutable registry objects.
 
 Before publishing, the helper checks existing package visibility through GitHub's API. An existing public/internal package, missing visibility, denied access or API error blocks the job. A preflight 404 permits first creation because GitHub documents new GHCR packages as private by default. After the push, the helper requires an explicit `private` response; 404 is then a failure. Permission to write packages does not set their visibility.
 
-The package must remain private. The workflow checks visibility before/after each publish; it cannot prevent an administrator changing it outside the workflow or eliminate a concurrent administrator race. If an existing package is not linked to this repository, its Actions access may need to be granted in package settings. Inherited repository permissions and visibility are different settings. Phase 3 publication completed with a private GHCR package and commit-SHA tags; package settings were not changed during the local implementation.
+Do not change the package to public in GitHub's UI. The workflow checks visibility before/after each publish; it cannot prevent an administrator changing it outside the workflow or eliminate a concurrent administrator race. If an existing package is not linked to this repository, its Actions access may need to be granted in package settings. Inherited repository permissions and visibility are different settings; review package access as well as the private visibility flag. No package setting has been changed or verified during this work.
 
 GitHub references: [container defaults and GITHUB_TOKEN](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry), [package access and visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility), [package API](https://docs.github.com/en/rest/packages/packages). Trivy flags: [image command reference](https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/).
 
@@ -110,9 +103,9 @@ GitHub references: [container defaults and GITHUB_TOKEN](https://docs.github.com
 | linux/amd64 Buildx image | Built and exported successfully |
 | Trivy 0.77.0, initial image | 12 fixable HIGH findings; gate failed as intended |
 | Trivy 0.77.0, rebuilt working-tree image | 0 fixable HIGH/CRITICAL; gate passed. All 193 unfixed findings retained: 47 HIGH, 62 MEDIUM, 72 LOW, 12 UNKNOWN; 0 CRITICAL |
-| Phase 3 hosted CI, GHCR private package, SHA tags | **VERIFIED**; linked runs #2 and #4 passed; individual cache hits not independently checked |
+| Hosted jobs, cache transfer, GITHUB_TOKEN/GHCR/private package | **UNVERIFIED** |
 
-The one skipped test in the Phase 3 local suite is the live Groq test. One existing event-loop deprecation warning remains. Local validation did not trigger hosted workflows or registry pushes. The linked hosted runs verify Phase 3 CI; Phase 4 hosted CI remains UNVERIFIED until pushed and run.
+The one skipped test is the live Groq test. One existing event-loop deprecation warning remains. No GitHub workflow run, fork PR or registry push was executed locally. The README badge is explicitly marked unverified for this change until a real hosted run is reviewed.
 
 The CI-helper port was verified from the uncommitted working tree based on
 `8fa6f0e`: both full-suite modes above, scanner downloads with checksum checks,
@@ -122,7 +115,7 @@ SHA. The existing nine policy/privacy checks are now pytest tests, with four
 additional installer/toolchain checks. PyYAML 6.0.3 was already locked and is now
 an explicit development dependency; the helper scripts use only the standard
 library. Historical Gitleaks scanning covers committed history, not uncommitted
-changes. The port was reviewed before committing and subsequently passed the linked hosted runs.
+changes. The port was reviewed before committing; nothing was pushed during this work.
 
 The workflow's exact build, archive-hash, archive-verification and two Trivy command
 blocks were also executed locally at `df19ee3`. The first BuildKit cache import was
@@ -134,6 +127,6 @@ cache alone occupied about 1.8 GiB during this run.
 
 The rebuilt runtime also passed local migration/seed commands and HTTP checks
 (`/live` 200, `/ready` 200, dashboard 401) against disposable PostgreSQL, running as
-the `pingo` account. Provider values were test-only configuration, so this is not live Gmail
+the `pingo` account. Provider values were placeholders, so this is not live Gmail
 or Groq verification. Temporary test services, builder state and scan caches were
 removed after verification. The full finding inventory remains in `image-findings.md`.

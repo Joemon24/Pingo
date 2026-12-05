@@ -1,5 +1,4 @@
 import logging
-from app.telemetry import log_event
 import re
 
 import groq
@@ -59,19 +58,19 @@ def decide(
 
         answer = write_reply(thread, section)
     except CitationError:
-        log_event("citation_failed", "generation", "failure", level=logging.WARNING)
+        logger.warning("Draft citation integrity check failed")
         return escalate("Draft citations require human review", failure="citation")
     except UnexpectedModelBehavior:
-        log_event("invalid_model_output", "generation", "failure", level=logging.WARNING)
+        logger.warning("Model returned invalid structured output")
         return escalate("Invalid structured output", failure="structured-output")
     except ModelHTTPError as exc:
-        log_event("provider_failed", "generation", "failure", level=logging.WARNING)
+        logger.warning("Model request failed with HTTP %s", exc.status_code)
         return escalate("Model service unavailable", failure="provider")
     except groq.APIError:
-        log_event("provider_failed", "generation", "failure", level=logging.WARNING)
+        logger.warning("Groq connection or service failure")
         return escalate("Model service unavailable", failure="provider")
     except psycopg.Error:
-        log_event("knowledge_failed", "generation", "failure", level=logging.WARNING)
+        logger.warning("Knowledge lookup failed")
         return escalate("Knowledge lookup unavailable", failure="database")
 
     if answer is None:
