@@ -19,11 +19,24 @@ from pydantic import BaseModel, Field
 
 from app import reviews
 from app.config import settings
+from app import telemetry
+
+telemetry.configure_logging()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    settings.validate_runtime()
-    yield
+    try:
+        settings.validate_runtime()
+    except ValueError:
+        telemetry.log_event("startup_config_invalid", outcome="failure", level=logging.ERROR)
+        raise
+    server, thread = telemetry.start_metrics()
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
 
 
 app = FastAPI(title="Pingo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -70,7 +83,25 @@ class ReviewInput(BaseModel):
 
 @app.middleware("http")
 async def response_headers(request: Request, call_next):
-    response = await call_next(request)
+    token = telemetry.correlation.set(telemetry.new_trace())
+    started = monotonic()
+    code = 500
+    try:
+        response = await call_next(request)
+        code = response.status_code
+    finally:
+        route = request.scope.get("route")
+        # Only registered templates; never raw path, query string or headers.
+        template = getattr(route, "path", None)
+        if template not in {getattr(item, "path", None) for item in app.routes}:
+            template = None
+        template = template or "unmatched"
+        method = request.method if request.method in {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"} else "OTHER"
+        elapsed = monotonic() - started
+        telemetry.http_requests.labels(template, method, str(code)).inc()
+        telemetry.http_latency.labels(template, method).observe(elapsed)
+        telemetry.log_event("http_request", "http", "failure" if code >= 500 else "success", elapsed)
+        telemetry.correlation.reset(token)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -85,7 +116,7 @@ def invalid_request(_request: Request, _exc: RequestValidationError) -> JSONResp
 
 @app.exception_handler(psycopg.Error)
 def database_unavailable(_request: Request, exc: psycopg.Error) -> JSONResponse:
-    logger.warning("Dashboard database request failed (%s)", type(exc).__name__)
+    telemetry.log_event("database_unavailable", "database", "failure", level=logging.WARNING)
     return JSONResponse({"detail": "Database unavailable. Check the connection and migrations."}, status_code=503)
 
 
@@ -146,9 +177,13 @@ def poll(_: Reviewer) -> dict:
     try:
         from app.poller import poll_once
 
-        return poll_once(max_results=1)
+        started = monotonic()
+        result = poll_once(max_results=1)
+        telemetry.poll_completed(result, started)
+        return result
     except RefreshError as exc:
-        logger.warning("Inbox check failed: Google OAuth refresh rejected")
+        telemetry.poll_outcomes.labels("failure").inc()
+        telemetry.log_event("poll_failed", "poll", "failure", level=logging.WARNING)
         if any(isinstance(arg, dict) and arg.get("error") == "invalid_grant" for arg in exc.args):
             return JSONResponse(
                 {"detail": "Gmail connection expired, reauthorize", "code": "gmail-reauthorize"},
@@ -156,13 +191,16 @@ def poll(_: Reviewer) -> dict:
             )
         raise HTTPException(503, "Gmail authorization could not be refreshed. Reauthorize if the error continues.") from None
     except TransportError:
-        logger.warning("Inbox check failed: Google transport unavailable")
+        telemetry.poll_outcomes.labels("failure").inc()
+        telemetry.log_event("poll_failed", "poll", "failure", level=logging.WARNING)
         raise HTTPException(503, "Cannot reach Google. Check the server network, DNS, and proxy configuration.") from None
     except HttpError as exc:
-        logger.warning("Inbox check failed: Gmail HTTP %s", exc.resp.status)
+        telemetry.poll_outcomes.labels("failure").inc()
+        telemetry.log_event("poll_failed", "poll", "failure", level=logging.WARNING)
         raise HTTPException(503, "Gmail rejected the request. Check account permissions and Gmail API access.") from None
     except Exception as exc:
-        logger.warning("Inbox check failed (%s)", type(exc).__name__)
+        telemetry.poll_outcomes.labels("failure").inc()
+        telemetry.log_event("poll_failed", "poll", "failure", level=logging.WARNING)
         raise HTTPException(503, "Inbox check unavailable. Check Gmail and worker configuration.") from None
     finally:
         poll_lock.release()
@@ -179,7 +217,7 @@ def send(event_id: int, username: Reviewer) -> dict:
     except ValueError:
         raise HTTPException(409, "Approved draft unavailable for delivery. Check the review and delivery status.") from None
     except Exception as exc:
-        logger.error("Delivery failed (%s)", type(exc).__name__)
+        telemetry.log_event("delivery_failed", "delivery", "failure", level=logging.ERROR)
         raise HTTPException(503, "Delivery could not be confirmed. Review Gmail before another attempt.") from None
 
 
@@ -208,6 +246,7 @@ def ready() -> dict:
         )
         conn.execute("select report from evaluation_runs limit 0")
         conn.execute("select reviewer from knowledge_edits limit 0")
+        conn.execute("select last_success from poller_state limit 0")
         count = conn.execute("select count(distinct section) as count from knowledge_base").fetchone()["count"]
     if count < 7:
         raise HTTPException(503, "Service not ready")
