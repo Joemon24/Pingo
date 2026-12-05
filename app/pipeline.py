@@ -2,7 +2,6 @@ import logging
 from email.utils import parseaddr
 
 from app import db
-from app.ai.decide import decide
 from app.ai.schemas import PROMPT_VERSION
 from app.config import settings
 from app.gmail import (
@@ -19,6 +18,13 @@ from app.telemetry import execution, new_trace
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
+
+
+def decide(*args, **kwargs):
+    # Worker startup must validate configuration before constructing providers.
+    from app.ai.decide import decide as run
+
+    return run(*args, **kwargs)
 
 
 def require_dry_run() -> None:

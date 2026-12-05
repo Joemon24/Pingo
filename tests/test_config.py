@@ -1,4 +1,8 @@
 import importlib
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,3 +57,15 @@ def test_missing_provider_config_is_redacted(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY")
     with pytest.raises(ValueError, match="Required service configuration is missing"):
         settings.validate_runtime()
+
+
+@pytest.mark.parametrize("entrypoint", ["worker", "web"])
+def test_real_process_fails_startup_before_provider_initialization(entrypoint):
+    command = ([sys.executable, "-B", "-m", "app.poller"] if entrypoint == "worker" else
+               [sys.executable, "-B", "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "0"])
+    env = {**os.environ, "GROQ_API_KEY": "", "DASHBOARD_PASSWORD": "test"}
+    result = subprocess.run(command, env=env, cwd=Path(__file__).resolve().parents[1],
+                            capture_output=True, text=True, timeout=15)
+    assert result.returncode != 0
+    assert "Required service configuration is missing" in result.stderr
+    assert "GroqProvider" not in result.stderr
