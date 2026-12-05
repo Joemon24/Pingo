@@ -1,0 +1,18 @@
+# Local caches and infrastructure state are not source code.
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+# Operator inputs and saved execution plans must not enter git.
+*.tfvars
+*.tfvars.json
+tfplan
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Commit .terraform.lock.hcl: it records public provider checksums, not state.
