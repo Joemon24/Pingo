@@ -1,0 +1,6 @@
+# Verified false positive: an empty DASHBOARD_PASSWORD assignment followed by
+# PYDANTIC_AI_NO_BANNER=1, not a credential. Scope: one immutable historical finding.
+0cdf930851dccef81ffb2a0a5e3e853ff9600de9:.env.example:generic-api-key:11
+# Verified false positive: empty DASHBOARD_PASSWORD in the historical template.
+# No file/rule-wide exclusion: future nonempty credentials must still fail.
+0576a0f6ab44f0bfdeff8b68e06dfe3285e3c009:scripts/.env.example:generic-api-key:10

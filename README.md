@@ -1,5 +1,9 @@
 # Pingo AI Customer Support Agent
 
+[![CI](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml/badge.svg?branch=deployment)](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml?query=branch%3Adeployment)
+
+The current workflow is **UNVERIFIED on GitHub** until this branch is pushed and a real run is reviewed. The badge alone does not establish that the local changes passed hosted CI. See [CI and image publishing](docs/ci.md) and the [local vulnerability findings](docs/image-findings.md).
+
 Pingo turns support email into a cited reply draft for a human reviewer. Its demo retailer, Gears and Co, sells chargers, power banks, and wireless earbuds. A plausible answer can still invent product behavior or promise a refund. Pingo retrieves company articles, validates model output, and records why each message became a draft or an escalation. Email delivery is disabled by default.
 
 ## Architecture
