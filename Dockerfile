@@ -8,6 +8,7 @@ COPY scripts ./scripts
 COPY knowledge_base ./knowledge_base
 COPY evals ./evals
 COPY prompts ./prompts
+COPY supabase/migrations ./supabase/migrations
 RUN useradd --create-home pingo && chown -R pingo:pingo /app
 USER pingo
 EXPOSE 8000
