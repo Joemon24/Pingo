@@ -107,3 +107,17 @@ GitHub references: [container defaults and GITHUB_TOKEN](https://docs.github.com
 | Hosted jobs, cache transfer, GITHUB_TOKEN/GHCR/private package | **UNVERIFIED** |
 
 The one skipped test is the live Groq test. One existing event-loop deprecation warning remains. No GitHub workflow run, fork PR or registry push was executed locally. The README badge is explicitly marked unverified for this change until a real hosted run is reviewed.
+
+The workflow's exact build, archive-hash, archive-verification and two Trivy command
+blocks were also executed locally at `df19ee3`. The first BuildKit cache import was
+an expected cold-cache miss; cache export succeeded. One scanner-install replay
+failed while the Mac had roughly 248 MiB free disk space. After removing only this
+task's superseded image archives/exported cache, installation and both exact scan
+commands passed. The failed attempt is not counted as a pass. The Trivy database
+cache alone occupied about 1.8 GiB during this run.
+
+The rebuilt runtime also passed local migration/seed commands and HTTP checks
+(`/live` 200, `/ready` 200, dashboard 401) against disposable PostgreSQL, running as
+the `pingo` account. Provider values were placeholders, so this is not live Gmail
+or Groq verification. Temporary test services, builder state and scan caches were
+removed after verification. The full finding inventory remains in `image-findings.md`.
