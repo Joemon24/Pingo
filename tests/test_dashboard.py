@@ -124,6 +124,7 @@ def test_poll_reports_safe_actionable_google_errors(dashboard, monkeypatch, erro
 def configure_ready(monkeypatch, main):
     for key in ("google_client_id", "google_client_secret", "google_refresh_token", "database_url"):
         monkeypatch.setattr(main.settings, key, "private fixture")
+    monkeypatch.setattr(main.settings, "database_url", "postgresql://localhost/pingo_test")
     monkeypatch.setattr(main.settings, "dry_run", True)
     monkeypatch.setenv("GROQ_API_KEY", "private fixture")
 
@@ -137,8 +138,9 @@ def test_health_is_independent_of_db_when_readiness_returns_503(dashboard, monke
     connect = Mock(side_effect=psycopg.OperationalError("private fixture"))
     monkeypatch.setattr(db, "connect", connect)
     assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/live").json() == {"status": "ok"}
     connect.assert_not_called()
-    response = client.get("/ready", auth=("reviewer", "test-password"))
+    response = client.get("/ready")
     assert response.status_code == 503
     assert "private fixture" not in response.text
     connect.assert_called_once()
@@ -154,14 +156,38 @@ def test_readiness_checks_config_and_required_database_tables(dashboard, monkeyp
     conn = connect.return_value.__enter__.return_value
     conn.execute.return_value.fetchone.return_value = {"count": 7}
     monkeypatch.setattr(db, "connect", connect)
-    auth = ("reviewer", "test-password")
-    assert client.get("/ready").status_code == 401
-    assert client.get("/ready", auth=auth).json()["status"] == "ready"
+    assert client.get("/ready").json() == {"status": "ready"}
     assert conn.execute.call_count == 4
     connect.reset_mock()
     monkeypatch.delenv("GROQ_API_KEY")
-    assert client.get("/ready", auth=auth).status_code == 503
+    assert client.get("/ready").status_code == 503
     connect.assert_not_called()
+
+
+def test_readiness_requires_dashboard_configuration(dashboard, monkeypatch):
+    from app import db
+
+    main, client = dashboard
+    configure_ready(monkeypatch, main)
+    monkeypatch.setattr(main.settings, "dashboard_password", "")
+    connect = Mock()
+    monkeypatch.setattr(db, "connect", connect)
+    assert client.get("/ready").status_code == 503
+    connect.assert_not_called()
+
+
+def test_readiness_rejects_unseeded_database(dashboard, monkeypatch):
+    from unittest.mock import MagicMock
+    from app import db
+
+    main, client = dashboard
+    configure_ready(monkeypatch, main)
+    connect = MagicMock()
+    connect.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = {"count": 0}
+    monkeypatch.setattr(db, "connect", connect)
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Service not ready"}
 
 
 def test_invalid_grant_has_redacted_reauthorization_status(dashboard, monkeypatch, caplog):

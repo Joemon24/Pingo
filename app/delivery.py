@@ -67,7 +67,7 @@ def send_approved(event_id: int, reviewer: str) -> dict:
                 "raw": base64.urlsafe_b64encode(reply.as_bytes()).decode(),
                 "threadId": original["threadId"],
             },
-        ).execute()
+        ).execute(num_retries=0)
         with db.connect() as conn, conn.transaction():
             conn.execute(
                 """insert into messages (ticket_id,gmail_message_id,direction,from_address,body)

@@ -1,6 +1,6 @@
 import logging
-import os
 import secrets
+from contextlib import asynccontextmanager
 from collections import deque
 from pathlib import Path
 from threading import Lock
@@ -20,7 +20,13 @@ from pydantic import BaseModel, Field
 from app import reviews
 from app.config import settings
 
-app = FastAPI(title="Pingo", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings.validate_runtime()
+    yield
+
+
+app = FastAPI(title="Pingo", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 static = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=static), name="static")
 basic = HTTPBasic()
@@ -83,7 +89,8 @@ def database_unavailable(_request: Request, exc: psycopg.Error) -> JSONResponse:
     return JSONResponse({"detail": "Database unavailable. Check the connection and migrations."}, status_code=503)
 
 
-@app.get("/health")
+@app.get("/live")
+@app.get("/health")  # Compatibility for existing deployment checks.
 def health() -> dict:
     return {"status": "ok"}
 
@@ -185,15 +192,13 @@ def knowledge(_: Reviewer) -> list[dict]:
 
 
 @app.get("/ready")
-def ready(_: Reviewer) -> dict:
+def ready() -> dict:
     from app import db
 
-    required = (
-        settings.google_client_id, settings.google_client_secret, settings.google_refresh_token,
-        settings.database_url, os.getenv("GROQ_API_KEY", ""),
-    )
-    if not settings.dry_run or not all(value.strip() for value in required):
-        raise HTTPException(503, "Required demo configuration is missing or disabled")
+    try:
+        settings.validate_runtime()
+    except ValueError:
+        raise HTTPException(503, "Service not ready") from None
     with db.connect() as conn:
         conn.execute(
             "select e.available_at,r.action,d.status,k.content from events e "
@@ -205,8 +210,10 @@ def ready(_: Reviewer) -> dict:
         conn.execute("select reviewer from knowledge_edits limit 0")
         count = conn.execute("select count(distinct section) as count from knowledge_base").fetchone()["count"]
     if count < 7:
-        raise HTTPException(503, "Knowledge base needs seeding")
-    return {"status": "ready", "delivery_enabled": settings.delivery_enabled}
+        raise HTTPException(503, "Service not ready")
+    # Public probes reveal no credentials, table names, or delivery configuration.
+    # Configuration presence does not establish provider reachability or validity.
+    return {"status": "ready"}
 
 
 class KnowledgeEdit(BaseModel):

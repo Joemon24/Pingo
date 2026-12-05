@@ -1,5 +1,9 @@
 # Pingo AI Customer Support Agent
 
+[![CI](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml/badge.svg?branch=deployment)](https://github.com/Joemon24/Pingo/actions/workflows/checks.yml?query=branch%3Adeployment)
+
+The current workflow is **UNVERIFIED on GitHub** until this branch is pushed and a real run is reviewed. The badge alone does not establish that the local changes passed hosted CI. See [CI and image publishing](docs/ci.md) and the [local vulnerability findings](docs/image-findings.md).
+
 Pingo turns support email into a cited reply draft for a human reviewer. Its demo retailer, Gears and Co, sells chargers, power banks, and wireless earbuds. A plausible answer can still invent product behavior or promise a refund. Pingo retrieves company articles, validates model output, and records why each message became a draft or an escalation. Email delivery is disabled by default.
 
 ## Architecture
@@ -18,7 +22,7 @@ flowchart TD
     I -->|Approved and delivery explicitly enabled| J[Separate Gmail send action]
 ```
 
-The backend uses Python 3.13, FastAPI, Pydantic AI, Groq, psycopg, and the Gmail API with OAuth. FastAPI serves the plain HTML, CSS, and JavaScript dashboard. Supabase hosts PostgreSQL. Docker packages the web process and GitHub Actions defines test and image-build jobs.
+The backend uses Python 3.13, FastAPI, Pydantic AI, Groq, psycopg, and the Gmail API with OAuth. FastAPI serves the plain HTML, CSS, and JavaScript dashboard. PostgreSQL stores application state (Supabase is one hosting option). Docker packages the web process and GitHub Actions defines test and image-build jobs.
 
 ## How an email moves through the system
 
@@ -57,13 +61,76 @@ uv run python -m scripts.seed_knowledge_base
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open http://127.0.0.1:8000 and sign in. **Check Gmail** processes one inbox message. Dry-run intake still writes tickets and applies Gmail labels. The public `/health` endpoint checks the process. Authenticated `/ready` checks configuration, schema access, and knowledge seeding.
+Open http://127.0.0.1:8000 and sign in. **Check Gmail** processes one inbox message. Dry-run intake still writes tickets and applies Gmail labels.
+
+### Health probes
+
+Both probes work without reviewer authentication and return only a generic status:
+
+- `GET /live`: HTTP 200 when the web process responds; never queries the database. `/health` remains a compatible alias.
+- `GET /ready`: HTTP 200 when supported draft-only configuration is present, expected database tables are accessible, and at least seven knowledge sections are seeded. Otherwise HTTP 503. Only `DRY_RUN=true` and `DELIVERY_ENABLED=false` are supported.
+
+The web service and poller validate required settings at startup. Missing configuration, an unsupported mode, or `POLL_INTERVAL_SECONDS` outside 1–3,600 prevents startup. No credentials are validated with external providers at startup.
+
+Readiness does not call Gmail or Groq, validate credentials with those providers, or prove the full workflow works. Reviewer routes remain authenticated. Keep probes on an internal network or restrict their public ingress in a hosted deployment.
+
+### Local Docker Compose
+
+Requires a running Docker daemon and Docker Compose v2 or newer. This is a **local demo**: the app binds to loopback, PostgreSQL has no published port, and Compose forces `DRY_RUN=true` and `DELIVERY_ENABLED=false`.
+
+```sh
+test -f .env || cp .env.example .env
+chmod 600 .env
+```
+
+Privately fill in the provider/reviewer values listed above. Set `POSTGRES_PASSWORD` to a new random hexadecimal password in `.env` (hex avoids URI-escaping issues). The following command writes it directly to the ignored file without printing it; it replaces only that setting:
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+import secrets
+path = Path('.env')
+lines = [line for line in path.read_text().splitlines() if not line.startswith('POSTGRES_PASSWORD=')]
+path.write_text('\n'.join(lines + ['POSTGRES_PASSWORD=' + secrets.token_hex(32)]) + '\n')
+path.chmod(0o600)
+PY
+docker compose up --build -d
+docker compose ps -a
+curl --fail http://127.0.0.1:8000/live
+curl --fail http://127.0.0.1:8000/ready
+```
+
+Compose starts PostgreSQL, waits for its health check, runs migrations, seeds the knowledge base, then starts the app. The `migrate` and `seed` containers should exit successfully (code 0); they are jobs, not long-running servers. The app fails startup if required configuration is absent. Do not put fake credentials in a public demo and call that a verified integration.
+
+The migration runner records filenames/checksums in `schema_migrations`, applies pending SQL in one transaction, and takes a database lock so two runners cannot migrate together. It rejects edits to previously applied migrations. Use it only on a fresh database or one already managed by this runner; it does not automatically adopt a pre-existing manually migrated Supabase database.
+
+Compose uses the initial PostgreSQL user as the schema owner for this local demo. Separate migration-owner/runtime roles and least-privilege grants remain deployment work. The seed job inserts missing articles and preserves existing content; replacing maintained articles requires `python -m scripts.seed_knowledge_base --overwrite`. PostgreSQL initialization passwords only take effect on the first creation of its data volume; do not regenerate the password for an existing volume without also changing the database role password.
+
+For local Python access to this Compose database, either execute commands inside the app container or deliberately add a loopback PostgreSQL port yourself; the container hostname `postgres` is not a host-machine address. Compose overrides `DATABASE_URL` inside its app/jobs.
+
+```sh
+docker compose logs --tail=100 migrate seed app
+docker compose down
+```
+
+`down` stops/removes this Compose stack but retains database data. `docker compose down --volumes` also deletes its local database volume; only use it for disposable demo data. Avoid printing `docker compose config` with resolved variables: it can expose secrets. This stack does not start an automatic inbox poller yet.
+
+Setup verification and known limitations are recorded in [docs/local-development.md](docs/local-development.md).
 
 ## Tests and evaluations
 
 ```sh
 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
 ```
+
+For disposable PostgreSQL integration tests, start Docker and cache the image, then run:
+
+```sh
+docker pull postgres:16-bookworm
+PINGO_POSTGRES_TESTS=1 PINGO_LIVE_GROQ=0 uv run --no-sync --with pytest python -m pytest -q
+```
+
+The database fixture generates its own credentials, creates a temporary container with a loopback-only port and in-memory data, uses a fresh database per test, and removes it afterward. It never uses your `DATABASE_URL`. Enabling these tests requires Docker; an unavailable daemon/image fails the run rather than being counted as a pass. Leave live provider tests disabled.
 
 The default suite exercises routing, citation rejection, structured outputs, provider failures, duplicate events, reviewer authorization, and delivery safeguards with mocked dependencies. Live provider checks require explicit opt-in. The evaluation harness supports seeded claims, extraction coverage, agreement with reference annotations, and prompt-version replay. Raw reports and completed human-label files are local artifacts. See [the evaluation protocol](docs/phase1b.md).
 
